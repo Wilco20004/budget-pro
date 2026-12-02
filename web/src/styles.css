@@ -1058,8 +1058,14 @@ i.swatch {
     display: block;
     margin-left: 0;
   }
-  .weekly-table .week-dates {
+  /* Let the week cell wrap so Plan, Spent and Left fit on a narrow phone. */
+  .weekly-table .week-dates,
+  .weekly-table .week-transfer {
     white-space: normal;
+  }
+  .weekly-table > thead > tr > th:first-child,
+  .weekly-table > tbody > tr > td:first-child:not([colspan]) {
+    width: 30%;
   }
   /* No room for a Transfer column on a phone: it shows under the dates. */
   .weekly-table .col-transfer {
@@ -1344,4 +1350,53 @@ i.swatch {
 @media (max-width: 560px) {
   .debt-balance { text-align: left; }
   .debt-balance-form { justify-content: flex-start; }
+}
+
+/* Dashboard: a week's categories, opened by tapping the week. */
+.weekly-table tr.week-breakdown-row > td {
+  background: var(--surface-2);
+  padding: 0.5rem;
+  font-weight: normal;
+}
+.week-breakdown table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+.week-breakdown th,
+.week-breakdown td {
+  padding: 0.3rem 0.4rem;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  width: auto;
+}
+.week-breakdown .num {
+  text-align: right;
+  white-space: nowrap;
+}
+.week-breakdown tr.sub td:first-child {
+  padding-left: 1.4rem;
+}
+.week-breakdown tr.sub td {
+  font-size: 0.85rem;
+}
+.week-breakdown tr.total td {
+  font-weight: 600;
+  border-bottom: none;
+  border-top: 2px solid var(--line);
+}
+@media (max-width: 560px) {
+  .weekly-table tr.week-breakdown-row > td {
+    padding: 0.4rem 0;
+  }
+  .week-breakdown table {
+    font-size: 0.8rem;
+  }
+  .week-breakdown th,
+  .week-breakdown td {
+    padding: 0.3rem 0.2rem;
+  }
+  .week-breakdown tr.sub td:first-child {
+    padding-left: 0.8rem;
+  }
 }

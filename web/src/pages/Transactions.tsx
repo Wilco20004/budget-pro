@@ -241,6 +241,9 @@ export default function Transactions() {
   const status = params.get('status') ?? 'all';
   const categoryFilter = params.get('category');
   const planFilter = params.get('plan');
+  // A week from the dashboard's weekly plan: its days only.
+  const fromFilter = params.get('from');
+  const toFilter = params.get('to');
   const [q, setQ] = useState('');
   const [accountId, setAccountId] = useState(params.get('account') ?? '');
   const [txs, setTxs] = useState<Transaction[]>([]);
@@ -276,6 +279,8 @@ export default function Transactions() {
       .transactions({
         // A plan's payments span periods, so its filter shows them all.
         period: planFilter ? 'all' : selected.start,
+        from: fromFilter && toFilter && !planFilter ? fromFilter : undefined,
+        to: fromFilter && toFilter && !planFilter ? toFilter : undefined,
         payment_plan_id: planFilter ?? undefined,
         status,
         category_id: categoryFilter ?? undefined, account_id: accountId || undefined, q: q || undefined })
@@ -287,7 +292,7 @@ export default function Transactions() {
       .finally(() => setLoading(false));
   };
 
-  useEffect(load, [selected?.start, status, categoryFilter, planFilter, accountId]);
+  useEffect(load, [selected?.start, status, categoryFilter, planFilter, accountId, fromFilter, toFilter]);
   useEffect(() => {
     const t = setTimeout(load, 300);
     return () => clearTimeout(t);
@@ -313,8 +318,15 @@ export default function Transactions() {
 
   const catName = categoryFilter ? categories.find((c) => c.id === categoryFilter)?.name : null;
   const planName = planFilter ? plans.find((p) => p.id === planFilter)?.name ?? 'Payment plan' : null;
-  const totalOut = txs.filter((t) => t.amount < 0 && !t.ignored).reduce((a, t) => a + t.amount, 0);
-  const totalIn = txs.filter((t) => t.amount > 0 && !t.ignored).reduce((a, t) => a + t.amount, 0);
+  // With a category filter, a split transaction counts only its part in that
+  // category (and its subcategories) — a R2 443 slip with R1 999 of Household
+  // is R1 999 under Household.
+  const inFilter = (catId: string) =>
+    catId === categoryFilter || categories.find((c) => c.id === catId)?.parent_id === categoryFilter;
+  const shown = (t: Transaction) =>
+    categoryFilter ? Math.round(t.splits.filter((s) => inFilter(s.category_id)).reduce((a, s) => a + s.amount, 0) * 100) / 100 : t.amount;
+  const totalOut = txs.filter((t) => shown(t) < 0 && !t.ignored).reduce((a, t) => a + shown(t), 0);
+  const totalIn = txs.filter((t) => shown(t) > 0 && !t.ignored).reduce((a, t) => a + shown(t), 0);
 
   return (
     <>
@@ -358,6 +370,23 @@ export default function Transactions() {
                 setParams(next);
               }}
               aria-label="Clear payment plan filter"
+            >
+              ✕
+            </button>
+          </span>
+        )}
+        {fromFilter && toFilter && !planFilter && (
+          <span className="chip">
+            {fromFilter === toFilter ? shortDate(fromFilter) : `${shortDate(fromFilter)} – ${shortDate(toFilter)}`}
+            <button
+              className="link"
+              onClick={() => {
+                const next = new URLSearchParams(params);
+                next.delete('from');
+                next.delete('to');
+                setParams(next);
+              }}
+              aria-label="Clear date filter"
             >
               ✕
             </button>
@@ -436,7 +465,14 @@ export default function Transactions() {
                         />
                       )}
                     </td>
-                    <td className={`num ${t.amount > 0 ? 'pos' : 'neg'}`}>{money(t.amount, { signed: true })}</td>
+                    <td className={`num ${shown(t) > 0 ? 'pos' : 'neg'}`}>
+                      {money(shown(t), { signed: true })}
+                      {shown(t) !== t.amount && (
+                        <div className="small muted" title={`The part of this transaction in ${catName ?? 'this category'}`}>
+                          of {money(t.amount, { signed: true })}
+                        </div>
+                      )}
+                    </td>
                     <td>
                       <StatusChip status={t.status} />
                       {t.status === 'needs_slip' && (

@@ -213,7 +213,7 @@ export const api = {
   deleteMerchant: (id: string) => request<void>(`api/merchants/${id}`, json('DELETE')),
   applyRules: () => request<{ applied: number }>('api/merchants/apply', json('POST')),
 
-  transactions: (f: { period?: string; status?: string; category_id?: string; account_id?: string; payment_plan_id?: string; q?: string }) =>
+  transactions: (f: { period?: string; from?: string; to?: string; status?: string; category_id?: string; account_id?: string; payment_plan_id?: string; q?: string }) =>
     request<Transaction[]>(`api/transactions${qs(f)}`),
   transaction: (id: string) => request<Transaction & { receipts: ReceiptSummary[] }>(`api/transactions/${id}`),
   createTransaction: (t: { account_id: string; date: string; description: string; amount: number; category_id?: string }) =>

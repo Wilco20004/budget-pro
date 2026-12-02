@@ -1,4 +1,4 @@
-import { Fragment } from 'react';
+import { Fragment, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { dayMonth, money, todayIso } from '../format';
 import { PeriodKpis } from '../types';
@@ -7,6 +7,86 @@ import { PeriodKpis } from '../types';
 function range(start: string, end: string) {
   const [a, b] = [dayMonth(start), dayMonth(end)];
   return a.split(' ')[1] === b.split(' ')[1] ? `${a.split(' ')[0]}–${b}` : `${a} – ${b}`;
+}
+
+type Weekly = PeriodKpis['weekly'];
+
+/** Where a week's money went: each category's plan and spending for the week
+ *  (subcategories under their parent, which includes them), what earlier
+ *  weeks carried in, and a link to the week's transactions per category. */
+function WeekBreakdown({ weekly, i }: { weekly: Weekly; i: number }) {
+  const w = weekly.weeks[i];
+  const cats = weekly.categories;
+  const cell = (c: Weekly['categories'][number]) => c.weeks[i];
+  const kids = (id: string | null) => cats.filter((c) => id !== null && c.parent_id === id);
+  const active = (plan: number, spent: number) => Math.abs(plan) >= 0.5 || Math.abs(spent) >= 0.5;
+  const rows: { key: string; name: string; plan: number; spent: number; sub: boolean; href: string }[] = [];
+  const link = (id: string | null) =>
+    `/transactions?${id ? `category=${id}` : 'status=uncategorized'}&from=${w.start}&to=${w.end}`;
+  const tops = cats.filter((c) => !c.parent_id || !cats.some((p) => p.category_id === c.parent_id));
+  for (const c of tops) {
+    const sub = kids(c.category_id);
+    const plan = cell(c).plan + sub.reduce((a, x) => a + cell(x).plan, 0);
+    const spent = cell(c).spent + sub.reduce((a, x) => a + cell(x).spent, 0);
+    if (!active(plan, spent)) continue;
+    rows.push({ key: c.category_id ?? 'none', name: `${c.icon ?? ''} ${c.name}`.trim(), plan, spent, sub: false, href: link(c.category_id) });
+    for (const x of sub) {
+      if (!active(cell(x).plan, cell(x).spent)) continue;
+      rows.push({ key: x.category_id!, name: x.name, plan: cell(x).plan, spent: cell(x).spent, sub: true, href: link(x.category_id) });
+    }
+  }
+  // Biggest overspend first, then biggest spend; subcategories stay under their parent.
+  const groups: (typeof rows)[] = [];
+  for (const r of rows) (r.sub ? groups[groups.length - 1] : (groups[groups.length] = [])).push(r);
+  groups.sort((a, b) => a[0].plan - a[0].spent - (b[0].plan - b[0].spent) || b[0].spent - a[0].spent);
+  const carried = w.allowance !== null ? w.allowance - w.base : 0;
+  const left = (plan: number, spent: number) => {
+    const v = plan - spent;
+    return <span style={{ color: v < -0.5 ? 'var(--critical-text)' : undefined }}>{money(v, { whole: true })}</span>;
+  };
+  return (
+    <div className="week-breakdown">
+      <table>
+        <thead>
+          <tr>
+            <th>Category</th>
+            <th className="num">Plan</th>
+            <th className="num">Spent</th>
+            <th className="num">Left</th>
+          </tr>
+        </thead>
+        <tbody>
+          {groups.flat().map((r) => (
+            <tr key={r.key} className={r.sub ? 'sub' : undefined}>
+              <td>
+                <Link to={r.href}>{r.name}</Link>
+              </td>
+              <td className="num">{money(r.plan, { whole: true })}</td>
+              <td className="num">{money(r.spent, { whole: true })}</td>
+              <td className="num">{left(r.plan, r.spent)}</td>
+            </tr>
+          ))}
+          {Math.abs(carried) >= 1 && (
+            <tr>
+              <td className="muted">{carried > 0 ? 'Left over from earlier weeks' : 'Overspent in earlier weeks'}</td>
+              <td className="num">{money(carried, { whole: true })}</td>
+              <td />
+              <td className="num">{left(carried, 0)}</td>
+            </tr>
+          )}
+          <tr className="total">
+            <td>Week {w.n}</td>
+            <td className="num">{money(w.allowance ?? w.base, { whole: true })}</td>
+            <td className="num">{money(w.spent, { whole: true })}</td>
+            <td className="num">{left(w.allowance ?? w.base, w.spent)}</td>
+          </tr>
+        </tbody>
+      </table>
+      <p className="small muted" style={{ margin: '0.4rem 0 0' }}>
+        Tap a category to see the week’s transactions. A parent’s figures include its subcategories.
+      </p>
+    </div>
+  );
 }
 
 /** Day-to-day money per payday week: this week's allowance and what's left,
@@ -21,6 +101,9 @@ export default function WeeklyPlan({ k }: { k: PeriodKpis }) {
   const anyCustom = weeks.some((w) => w.custom);
   // What to move to the spending account when the week starts.
   const transfer = (w: (typeof weeks)[number]) => Math.max(0, w.allowance ?? w.base);
+  // The week whose breakdown is open (an index), or null.
+  const [open, setOpen] = useState<number | null>(null);
+  const toggle = (i: number) => setOpen(open === i ? null : i);
 
   return (
     <div className="card">
@@ -59,6 +142,9 @@ export default function WeeklyPlan({ k }: { k: PeriodKpis }) {
               }}
             />
           </div>
+          <button className="link small" style={{ marginTop: 4 }} onClick={() => toggle(current!)} aria-expanded={open === current}>
+            {open === current ? 'Hide breakdown ▴' : 'Where it went ▾'}
+          </button>
           {Math.abs(carried) >= 1 && (
             <div className="small muted" style={{ marginTop: 4 }}>
               {money(now.base, { whole: true })} for the week {carried > 0 ? '+' : '−'} {money(Math.abs(carried), { whole: true })}{' '}
@@ -87,9 +173,14 @@ export default function WeeklyPlan({ k }: { k: PeriodKpis }) {
             </tr>
           </thead>
           <tbody>
-            {weeks.map((w) => (
+            {weeks.map((w, i) => (
               <Fragment key={w.n}>
-              <tr className={w.notes.length ? 'has-notes' : undefined} style={w.state === 'current' ? { fontWeight: 600 } : undefined}>
+              <tr
+                className={'clickable' + (w.notes.length ? ' has-notes' : '') + (open === i ? ' expanded' : '')}
+                style={w.state === 'current' ? { fontWeight: 600 } : undefined}
+                onClick={() => toggle(i)}
+                title="Show this week's categories"
+              >
                 <td>
                   {w.n}
                   <span className="small muted week-dates">
@@ -132,6 +223,15 @@ export default function WeeklyPlan({ k }: { k: PeriodKpis }) {
                   ))}
                 </tr>
               )}
+              {open === i && (
+                <tr className="week-breakdown-row">
+                  {[5, 4].map((span) => (
+                    <td key={span} colSpan={span} className={span === 5 ? 'wk-wide' : 'wk-narrow'}>
+                      <WeekBreakdown weekly={k.weekly} i={i} />
+                    </td>
+                  ))}
+                </tr>
+              )}
               </Fragment>
             ))}
             {anyCustom && Math.abs(planned - budget) >= 1 && (
@@ -152,7 +252,7 @@ export default function WeeklyPlan({ k }: { k: PeriodKpis }) {
       <p className="small muted" style={{ marginBottom: 0 }}>
         Day-to-day is every spending category not ticked <em>Fixed</em> and not a debt repayment, plus anything not
         categorised yet. Each category’s plan is spread over the weeks by days unless you set its weeks on the Plan page
-        (✎); what a week doesn’t spend carries into the next, and an overspend comes off it.
+        (✎); what a week doesn’t spend carries into the next, and an overspend comes off it. Tap a week to see its categories.
       </p>
     </div>
   );

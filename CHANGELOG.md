@@ -1,5 +1,19 @@
 <!-- https://developers.home-assistant.io/docs/add-ons/presentation#keeping-a-changelog -->
 
+## 1.34.1 — 2026-11-29
+
+- **Category filter shows the category's share**: opening Transactions from a
+  category (e.g. Household on the dashboard) now shows only the part of a
+  split slip in that category, with the full amount under it, and the totals
+  add up those parts. Before, a R1 200 slip with R800 of Household showed
+  as R1 200 under Household.
+- **Where the week went**: tap a week on the dashboard (or *Where it went* under
+  this week) to see each category's plan, spending and what's left for that
+  week, with subcategories under their parent and what earlier weeks carried
+  in. Each category links to that week's transactions; Transactions takes a
+  from/to date filter for it.
+- The weekly table fits a phone again (the Left column was cut off).
+
 ## 1.34.0 — 2026-11-23
 
 - **Debt balances keep up between statements**: what's owed starts from the
