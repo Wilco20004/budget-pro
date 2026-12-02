@@ -319,8 +319,8 @@ export default function Transactions() {
   const catName = categoryFilter ? categories.find((c) => c.id === categoryFilter)?.name : null;
   const planName = planFilter ? plans.find((p) => p.id === planFilter)?.name ?? 'Payment plan' : null;
   // With a category filter, a split transaction counts only its part in that
-  // category (and its subcategories) — a R2 443 slip with R1 999 of Household
-  // is R1 999 under Household.
+  // category (and its subcategories) — a R1 200 slip with R800 of Household
+  // is R800 under Household.
   const inFilter = (catId: string) =>
     catId === categoryFilter || categories.find((c) => c.id === catId)?.parent_id === categoryFilter;
   const shown = (t: Transaction) =>
